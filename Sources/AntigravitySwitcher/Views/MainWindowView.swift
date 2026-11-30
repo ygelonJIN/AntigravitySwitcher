@@ -199,12 +199,6 @@ struct MainWindowView: View {
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                                 Spacer()
-                                if let credits = quota.availablePromptCredits {
-                                    Text("可用 AI Credits：\(credits)")
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                }
                             }
                         } else {
                             Text("暂无缓存额度数据。切换到此账号并启动 AntiGravity 后会自动同步。")
