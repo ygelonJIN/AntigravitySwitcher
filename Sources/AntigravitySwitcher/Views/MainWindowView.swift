@@ -123,12 +123,7 @@ struct MainWindowView: View {
                         Text(account.alias)
                             .font(.system(size: 14, weight: .semibold))
                             .lineLimit(1)
-                        Text(account.tier)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color.indigo.opacity(0.14), in: Capsule())
-                            .foregroundStyle(.indigo)
+                        tierBadge(account.tier)
                     }
                     Text(account.email)
                         .font(.system(size: 11.5))
@@ -174,11 +169,12 @@ struct MainWindowView: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 26, height: 26)
                         .background(Color.primary.opacity(0.06), in: Circle())
                 }
                 .menuStyle(.borderlessButton)
-                .frame(width: 24)
+                .menuIndicator(.hidden)
+                .fixedSize()
             }
 
             // 配额区块（无进度条，直接显著展示池子、窗口类型、剩余/已用、重置时间）
@@ -249,10 +245,20 @@ struct MainWindowView: View {
 
                 Spacer()
 
-                Text(resetDetail)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                HStack(spacing: 4) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(resetDetail)
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .foregroundStyle(pool.remainingPercent == 0 ? Color.red : Color.primary.opacity(0.85))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(pool.remainingPercent == 0 ? Color.red.opacity(0.12) : Color.primary.opacity(0.06))
+                )
+                .monospacedDigit()
             }
         }
         .padding(.horizontal, 12)
@@ -261,6 +267,24 @@ struct MainWindowView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.035))
         )
+    }
+
+    @ViewBuilder
+    private func tierBadge(_ tier: String) -> some View {
+        let isPro = tier.localizedCaseInsensitiveContains("pro") || tier.localizedCaseInsensitiveContains("ultra")
+        Text(tier)
+            .font(.system(size: 10, weight: .bold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(isPro ? Color.primary : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(isPro ? Color.clear : Color.secondary.opacity(0.45), lineWidth: 1)
+            )
+            .foregroundStyle(isPro ? (colorScheme == .dark ? Color.black : Color.white) : .secondary)
     }
 
     private var emptyStateView: some View {
