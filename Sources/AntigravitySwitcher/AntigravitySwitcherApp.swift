@@ -8,6 +8,6 @@ struct AntigravitySwitcherApp: App {
         WindowGroup("AntiGravity 账号管家") {
             MainWindowView(store: store)
         }
-        .defaultSize(width: 740, height: 500)
+        .defaultSize(width: 780, height: 540)
     }
 }

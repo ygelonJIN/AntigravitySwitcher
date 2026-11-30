@@ -16,7 +16,7 @@ struct MainWindowView: View {
 
             HStack(spacing: 0) {
                 sidebarList
-                    .frame(width: 260)
+                    .frame(width: 288)
 
                 Divider()
 
@@ -103,15 +103,12 @@ struct MainWindowView: View {
                                     .lineLimit(1)
 
                                 if let quota = account.quota, !quota.modelPools.isEmpty {
-                                    HStack(spacing: 8) {
-                                        ForEach(Array(quota.modelPools.enumerated()), id: \.element.id) { idx, pool in
-                                            if idx > 0 { Text("·") }
-                                            Text("\(shortPoolName(pool.label)) \(pool.remainingPercent)%")
+                                    VStack(spacing: 7) {
+                                        ForEach(quota.modelPools) { pool in
+                                            sidebarPoolRow(pool)
                                         }
                                     }
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
+                                    .padding(.top, 2)
                                 }
                             }
                             .padding(11)
@@ -295,5 +292,61 @@ struct MainWindowView: View {
         if label.contains("Gemini") { return "Gemini" }
         if label.contains("Claude") { return "Claude/GPT" }
         return label
+    }
+
+    @ViewBuilder
+    private func sidebarPoolRow(_ pool: ModelPoolQuota) -> some View {
+        let isWeekly = pool.resetText.hasPrefix("周额度")
+        let isFiveHour = pool.resetText.hasPrefix("5小时窗口")
+        let windowTag = isWeekly ? "周额度" : (isFiveHour ? "5小时" : "满额")
+        let tagColor: Color = pool.remainingPercent == 0 ? .red : (isWeekly ? .purple : (isFiveHour ? .indigo : .green))
+        let remainColor: Color = pool.remainingPercent == 0 ? .red : (pool.remainingPercent <= 20 ? .orange : .primary)
+        let resetDetail: String = {
+            if let range = pool.resetText.range(of: " · ") {
+                return String(pool.resetText[range.upperBound...])
+            }
+            return pool.resetText
+        }()
+
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(shortPoolName(pool.label))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(windowTag)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(tagColor.opacity(0.14), in: Capsule())
+                    .foregroundStyle(tagColor)
+                Spacer()
+                Text("余 \(pool.remainingPercent)%")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(remainColor)
+                    .monospacedDigit()
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.08))
+                    if pool.remainingPercent > 0 {
+                        Capsule()
+                            .fill(ZenPalette.barGradient(for: pool.remainingPercent))
+                            .frame(width: max(4, geo.size.width * CGFloat(pool.remainingPercent) / 100.0))
+                    }
+                }
+            }
+            .frame(height: 4)
+
+            HStack {
+                Text("已用 \(100 - pool.remainingPercent)%")
+                Spacer()
+                Text(resetDetail)
+            }
+            .font(.system(size: 10))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        }
     }
 }
