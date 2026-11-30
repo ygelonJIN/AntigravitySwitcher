@@ -3,52 +3,93 @@ import SwiftUI
 struct MainWindowView: View {
     @Bindable var store: AccountStore
     @Environment(\.colorScheme) private var colorScheme
+    @State private var editingAliasAccount: AccountProfile?
     @State private var aliasDraft = ""
-
-    private var selectedAccount: AccountProfile? {
-        store.accounts.first { $0.id == store.selectedAccountID } ?? store.activeAccount ?? store.accounts.first
-    }
 
     var body: some View {
         ZStack {
             ZenPalette.surface(for: colorScheme)
                 .ignoresSafeArea()
 
-            HStack(spacing: 0) {
-                sidebarList
-                    .frame(width: 288)
+            VStack(spacing: 0) {
+                headerBar
+                Divider().opacity(0.5)
 
-                Divider()
+                if let msg = store.statusMessage {
+                    Text(msg)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.orange.opacity(0.12))
+                }
 
-                detailPane
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if store.accounts.isEmpty {
+                    emptyStateView
+                } else {
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            ForEach(store.accounts) { account in
+                                accountCard(account)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                    }
+                }
             }
 
             if store.switchPhase != .idle {
                 phaseOverlay
             }
         }
-        .frame(minWidth: 680, minHeight: 440)
-        .onChange(of: store.selectedAccountID) { _, _ in
-            aliasDraft = selectedAccount?.alias ?? ""
-        }
-        .onAppear {
-            aliasDraft = selectedAccount?.alias ?? ""
+        .frame(minWidth: 460, minHeight: 420)
+        .sheet(item: $editingAliasAccount) { account in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("修改账号备注")
+                    .font(.system(size: 14, weight: .semibold))
+                Text(account.email)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                TextField("备注名称", text: $aliasDraft)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("取消") {
+                        editingAliasAccount = nil
+                    }
+                    Button("保存") {
+                        store.updateAlias(for: account.id, alias: aliasDraft)
+                        editingAliasAccount = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(20)
+            .frame(width: 320)
         }
     }
 
-    private var sidebarList: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text("账号列表")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
+    private var headerBar: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("AntiGravity 账号列表")
+                    .font(.system(size: 15, weight: .semibold))
+                Text("每 60 秒自动探测当前账号 · 顺序固定")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            HStack(spacing: 8) {
                 Button {
                     Task { await store.refreshActiveQuota() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(width: 24, height: 24)
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 28, height: 28)
                         .background(Color.primary.opacity(0.07), in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -58,192 +99,181 @@ struct MainWindowView: View {
                     Task { await store.beginDirectLogin() }
                 } label: {
                     Text("+ 直接登录")
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                         .background(Color.primary, in: Capsule())
                         .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
-
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(store.accounts) { account in
-                        let isSelected = account.id == selectedAccount?.id
-                        let isActive = account.id == store.activeAccountID
-
-                        Button {
-                            store.selectedAccountID = account.id
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    Text(account.alias)
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .lineLimit(1)
-                                    Text(account.tier)
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.indigo.opacity(0.14), in: Capsule())
-                                        .foregroundStyle(.indigo)
-                                    Spacer()
-                                    if isActive {
-                                        Circle()
-                                            .fill(Color.green)
-                                            .frame(width: 7, height: 7)
-                                    }
-                                }
-
-                                Text(account.email)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-
-                                if let quota = account.quota, !quota.modelPools.isEmpty {
-                                    VStack(spacing: 7) {
-                                        ForEach(quota.modelPools) { pool in
-                                            sidebarPoolRow(pool)
-                                        }
-                                    }
-                                    .padding(.top, 2)
-                                }
-                            }
-                            .padding(11)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(ZenPalette.cardBackground(active: isSelected, hovered: false, scheme: colorScheme))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(ZenPalette.cardBorder(active: isSelected, hovered: false, scheme: colorScheme), lineWidth: 1)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-            }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
-    @ViewBuilder
-    private var detailPane: some View {
-        if let account = selectedAccount {
-            let isActive = account.id == store.activeAccountID
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 8) {
-                                Text(account.alias)
-                                    .font(.system(size: 18, weight: .semibold))
-                                Text(account.tier)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color.indigo.opacity(0.14), in: Capsule())
-                                    .foregroundStyle(.indigo)
-                            }
-                            Text(account.email)
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(.secondary)
-                        }
+    private func accountCard(_ account: AccountProfile) -> some View {
+        let isActive = account.id == store.activeAccountID
 
-                        Spacer()
+        return VStack(alignment: .leading, spacing: 12) {
+            // 顶部：账号名、等级、邮箱 + 切换/更多操作
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(account.alias)
+                            .font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
+                        Text(account.tier)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.indigo.opacity(0.14), in: Capsule())
+                            .foregroundStyle(.indigo)
+                    }
+                    Text(account.email)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
 
-                        if isActive {
-                            Text("当前使用中")
-                                .font(.system(size: 12, weight: .medium))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color.green.opacity(0.15), in: Capsule())
-                                .foregroundStyle(.green)
-                        } else {
-                            Button {
-                                Task { await store.switchToAccount(account.id) }
-                            } label: {
-                                Text("切换至此账号")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 7)
-                                    .background(Color.indigo, in: Capsule())
-                                    .foregroundStyle(.white)
-                            }
-                            .buttonStyle(.plain)
+                Spacer()
+
+                if isActive {
+                    Text("当前使用中")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.green.opacity(0.15), in: Capsule())
+                        .foregroundStyle(.green)
+                } else {
+                    Button {
+                        Task { await store.switchToAccount(account.id) }
+                    } label: {
+                        Text("切换")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(Color.indigo, in: Capsule())
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Menu {
+                    Button("修改备注") {
+                        aliasDraft = account.alias
+                        editingAliasAccount = account
+                    }
+                    if !isActive {
+                        Divider()
+                        Button("移除账号", role: .destructive) {
+                            store.removeAccount(account.id)
                         }
                     }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(Color.primary.opacity(0.06), in: Circle())
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 24)
+            }
 
-                    // 各模型池真实额度卡片
-                    VStack(alignment: .leading, spacing: 14) {
-                        if let quota = account.quota, !quota.modelPools.isEmpty {
-                            ForEach(quota.modelPools) { pool in
-                                QuotaBarView(
-                                    title: pool.label,
-                                    remainingPercent: pool.remainingPercent,
-                                    resetText: pool.resetText,
-                                    barHeight: 8
-                                )
-                            }
-
-                            Divider().opacity(0.4)
-                            HStack {
-                                Text("订阅方案：\(quota.tierDisplayName)")
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                            }
-                        } else {
-                            Text("暂无缓存额度数据。切换到此账号并启动 AntiGravity 后会自动同步。")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(16)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(ZenPalette.cardBackground(active: true, hovered: false, scheme: colorScheme))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(ZenPalette.cardBorder(active: false, hovered: false, scheme: colorScheme), lineWidth: 1)
-                    )
-
-                    // 备注编辑与账号管理
-                    HStack(spacing: 10) {
-                        TextField("账号备注名称", text: $aliasDraft)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 220)
-                        Button("保存备注") {
-                            store.updateAlias(for: account.id, alias: aliasDraft)
-                        }
-                        .buttonStyle(.bordered)
-
-                        Spacer()
-
-                        if !isActive {
-                            Button("移除账号", role: .destructive) {
-                                store.removeAccount(account.id)
-                            }
-                            .buttonStyle(.bordered)
-                        }
+            // 配额区块（无进度条，直接显著展示池子、窗口类型、剩余/已用、重置时间）
+            if let quota = account.quota, !quota.modelPools.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(quota.modelPools) { pool in
+                        poolSummaryRow(pool)
                     }
                 }
-                .padding(22)
-            }
-        } else {
-            VStack(spacing: 8) {
-                Text("暂无账号")
-                    .font(.system(size: 15, weight: .medium))
-                Text("点击左上角「+ 直接登录」添加第一个 AntiGravity 账号")
-                    .font(.system(size: 12))
+            } else {
+                Text("暂无缓存额度数据（切换并启动 AntiGravity 后自动同步）")
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(ZenPalette.cardBackground(active: isActive, hovered: false, scheme: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(ZenPalette.cardBorder(active: isActive, hovered: false, scheme: colorScheme), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private func poolSummaryRow(_ pool: ModelPoolQuota) -> some View {
+        let isWeekly = pool.resetText.hasPrefix("周额度")
+        let isFiveHour = pool.resetText.hasPrefix("5小时窗口")
+        let windowTag = isWeekly ? "周额度" : (isFiveHour ? "5小时窗口" : "满额可用")
+        let tagColor: Color = pool.remainingPercent == 0 ? .red : (isWeekly ? .purple : (isFiveHour ? .indigo : .green))
+        let remainColor: Color = pool.remainingPercent == 0 ? .red : (pool.remainingPercent <= 20 ? .orange : .primary)
+        let resetDetail: String = {
+            if let range = pool.resetText.range(of: " · ") {
+                return String(pool.resetText[range.upperBound...])
+            }
+            return pool.resetText == "满额可用" ? "无需等待重置" : pool.resetText
+        }()
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(pool.label)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+
+                Text(windowTag)
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2.5)
+                    .background(tagColor.opacity(0.15), in: Capsule())
+                    .foregroundStyle(tagColor)
+
+                Spacer()
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("剩余 \(pool.remainingPercent)%")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(remainColor)
+                    .monospacedDigit()
+
+                Text("已用 \(100 - pool.remainingPercent)%")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+
+                Spacer()
+
+                Text(resetDetail)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.035))
+        )
+    }
+
+    private var emptyStateView: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            Text("暂无账号")
+                .font(.system(size: 15, weight: .medium))
+            Text("点击右上角「+ 直接登录」添加第一个 AntiGravity 账号")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
@@ -285,68 +315,6 @@ struct MainWindowView: View {
             .padding(24)
             .frame(maxWidth: 340)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-    }
-
-    private func shortPoolName(_ label: String) -> String {
-        if label.contains("Gemini") { return "Gemini" }
-        if label.contains("Claude") { return "Claude/GPT" }
-        return label
-    }
-
-    @ViewBuilder
-    private func sidebarPoolRow(_ pool: ModelPoolQuota) -> some View {
-        let isWeekly = pool.resetText.hasPrefix("周额度")
-        let isFiveHour = pool.resetText.hasPrefix("5小时窗口")
-        let windowTag = isWeekly ? "周额度" : (isFiveHour ? "5小时" : "满额")
-        let tagColor: Color = pool.remainingPercent == 0 ? .red : (isWeekly ? .purple : (isFiveHour ? .indigo : .green))
-        let remainColor: Color = pool.remainingPercent == 0 ? .red : (pool.remainingPercent <= 20 ? .orange : .primary)
-        let resetDetail: String = {
-            if let range = pool.resetText.range(of: " · ") {
-                return String(pool.resetText[range.upperBound...])
-            }
-            return pool.resetText
-        }()
-
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                Text(shortPoolName(pool.label))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text(windowTag)
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1.5)
-                    .background(tagColor.opacity(0.14), in: Capsule())
-                    .foregroundStyle(tagColor)
-                Spacer()
-                Text("余 \(pool.remainingPercent)%")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(remainColor)
-                    .monospacedDigit()
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.primary.opacity(0.08))
-                    if pool.remainingPercent > 0 {
-                        Capsule()
-                            .fill(ZenPalette.barGradient(for: pool.remainingPercent))
-                            .frame(width: max(4, geo.size.width * CGFloat(pool.remainingPercent) / 100.0))
-                    }
-                }
-            }
-            .frame(height: 4)
-
-            HStack {
-                Text("已用 \(100 - pool.remainingPercent)%")
-                Spacer()
-                Text(resetDetail)
-            }
-            .font(.system(size: 10))
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
         }
     }
 }
