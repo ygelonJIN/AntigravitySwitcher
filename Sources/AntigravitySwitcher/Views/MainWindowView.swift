@@ -186,7 +186,7 @@ struct MainWindowView: View {
                         if let quota = account.quota, !quota.modelPools.isEmpty {
                             ForEach(quota.modelPools) { pool in
                                 QuotaBarView(
-                                    title: "\(pool.label)（已用 \(100 - pool.remainingPercent)%）",
+                                    title: pool.label,
                                     remainingPercent: pool.remainingPercent,
                                     resetText: pool.resetText,
                                     barHeight: 8

@@ -54,32 +54,85 @@ struct QuotaBarView: View {
     let title: String
     let remainingPercent: Int
     let resetText: String
-    var barHeight: CGFloat = 6
+    var barHeight: CGFloat = 8
+
+    private var windowBadgeText: String {
+        if resetText.hasPrefix("周额度") { return "周额度" }
+        if resetText.hasPrefix("5小时窗口") { return "5小时窗口" }
+        return resetText
+    }
+
+    private var cleanResetDetail: String {
+        if let range = resetText.range(of: " · ") {
+            return String(resetText[range.upperBound...])
+        }
+        return resetText == "满额可用" ? "当前无需等待重置" : resetText
+    }
+
+    private var badgeColor: Color {
+        if remainingPercent == 0 { return .red }
+        if resetText.hasPrefix("周额度") { return .purple }
+        if resetText.hasPrefix("5小时窗口") { return .indigo }
+        return .green
+    }
+
+    private var remainTextColor: Color {
+        if remainingPercent == 0 { return .red }
+        if remainingPercent <= 20 { return .orange }
+        return .primary
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("\(title) · 剩余 \(remainingPercent)%")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+        VStack(alignment: .leading, spacing: 7) {
+            // 第一行：池子名称 + 周额度/5小时窗口醒目标签
+            HStack(alignment: .center, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.primary)
                 Spacer()
-                Text(resetText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                    .monospacedDigit()
+                Text(windowBadgeText)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(badgeColor.opacity(0.14), in: Capsule())
+                    .foregroundStyle(badgeColor)
             }
 
+            // 进度条（0% 时不画假色块）
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.primary.opacity(0.08))
-                    Capsule()
-                        .fill(ZenPalette.barGradient(for: remainingPercent))
-                        .frame(width: max(4, geo.size.width * CGFloat(remainingPercent) / 100.0))
+                        .fill(Color.primary.opacity(0.09))
+                    if remainingPercent > 0 {
+                        Capsule()
+                            .fill(ZenPalette.barGradient(for: remainingPercent))
+                            .frame(width: max(6, geo.size.width * CGFloat(remainingPercent) / 100.0))
+                    }
                 }
             }
             .frame(height: barHeight)
+
+            // 第二行：用了多少、剩多少 + 什么时候重置
+            HStack(alignment: .center) {
+                HStack(spacing: 6) {
+                    Text("剩余 \(remainingPercent)%")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(remainTextColor)
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Text("已用 \(100 - remainingPercent)%")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+                .monospacedDigit()
+
+                Spacer()
+
+                Text(cleanResetDetail)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
         }
     }
 }

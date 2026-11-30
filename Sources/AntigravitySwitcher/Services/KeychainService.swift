@@ -54,6 +54,13 @@ enum KeychainService {
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: accountName
         ]
-        SecItemDelete(query as CFDictionary)
+        // 优先置空值以保留原有钥匙串访问控制列表（ACL），避免下次重新授权
+        let updateStatus = SecItemUpdate(query as CFDictionary, [kSecValueData as String: Data()] as CFDictionary)
+        if updateStatus == errSecItemNotFound {
+            return
+        }
+        if updateStatus != errSecSuccess {
+            SecItemDelete(query as CFDictionary)
+        }
     }
 }
