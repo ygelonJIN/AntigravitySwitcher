@@ -52,10 +52,10 @@ final class AccountStore {
             return
         }
 
-        // 自动收录当前正在使用的账号
+        // 自动收录当前正在使用的账号（新快照目录不会覆盖任何既有备份，允许无凭证收录）
         let folderName = "snap_\(UUID().uuidString.prefix(8))"
         do {
-            try AntigravityBridge.captureCurrentSnapshot(to: folderName)
+            try AntigravityBridge.captureCurrentSnapshot(to: folderName, allowMissingCredential: true)
             let newProfile = AccountProfile(
                 id: UUID(),
                 email: email,
@@ -99,78 +99,115 @@ final class AccountStore {
         guard let targetIndex = accounts.firstIndex(where: { $0.id == targetID }) else { return }
 
         let target = accounts[targetIndex]
+        let phaseTitle = "正在切换至 \(target.email)"
         statusMessage = nil
+        var notice: String?
 
         do {
-            switchPhase = .switching(targetEmail: target.email, stepText: "正在退出 AntiGravity...")
+            switchPhase = .busy(title: phaseTitle, stepText: "正在退出 AntiGravity...", currentStep: 1, totalSteps: 5)
             await AntigravityBridge.terminateAntigravityIfRunning()
 
             if let current = activeAccount {
-                switchPhase = .switching(targetEmail: target.email, stepText: "正在保存当前账号状态...")
-                try AntigravityBridge.captureCurrentSnapshot(to: current.snapshotFolderName)
+                switchPhase = .busy(title: phaseTitle, stepText: "正在保存当前账号状态...", currentStep: 2, totalSteps: 5)
+                do {
+                    try AntigravityBridge.captureCurrentSnapshot(
+                        to: current.snapshotFolderName,
+                        expectedEmail: current.email
+                    )
+                } catch {
+                    // 当前账号已掉登录或现场已手动换号时跳过覆盖原快照，不阻断切走
+                    notice = "原账号快照未覆盖：\(error.localizedDescription)"
+                }
             }
 
-            switchPhase = .switching(targetEmail: target.email, stepText: "正在切换目标账号...")
+            switchPhase = .busy(title: phaseTitle, stepText: "正在写入目标账号快照与凭据...", currentStep: 3, totalSteps: 5)
             try AntigravityBridge.restoreSnapshot(from: target.snapshotFolderName)
 
             activeAccountID = target.id
             selectedAccountID = target.id
             saveToDisk()
 
-            switchPhase = .switching(targetEmail: target.email, stepText: "正在启动 AntiGravity...")
+            switchPhase = .busy(title: phaseTitle, stepText: "正在启动 AntiGravity...", currentStep: 4, totalSteps: 5)
             try await AntigravityBridge.launchAntigravity()
 
-            switchPhase = .idle
-
-            // 等待语言服务就绪后自动刷新一次新账号额度
-            Task {
-                for _ in 0..<8 {
-                    try? await Task.sleep(for: .seconds(1.5))
-                    if let probed = await LocalQuotaProbe.probeActiveAccount(),
-                       probed.email.caseInsensitiveCompare(target.email) == .orderedSame {
-                        await refreshActiveQuota()
-                        break
-                    }
+            switchPhase = .busy(title: phaseTitle, stepText: "正在等待模型与额度服务就绪...", currentStep: 5, totalSteps: 5)
+            let readyProbed = await waitForModelReadiness(expectedEmail: target.email)
+            if let readyProbed {
+                applyProbedStatus(readyProbed, toAccountID: target.id)
+                statusMessage = notice
+            } else {
+                let reason = AntigravityBridge.diagnoseModelReadinessFailure()
+                statusMessage = reason ?? "AntiGravity 已启动，若模型列表未加载可点击「重启客户端」"
+                if let notice {
+                    statusMessage = "\(notice)\n\(statusMessage ?? "")"
                 }
             }
+
+            switchPhase = .idle
         } catch {
             switchPhase = .idle
             statusMessage = "切换失败，已自动保留原账号：\(error.localizedDescription)"
+            // 失败时现场已被回滚成原账号，把客户端拉回来，避免留下关着的客户端
+            try? await AntigravityBridge.launchAntigravity()
         }
     }
 
     /// 启动官方客户端直接登录新账号
     func beginDirectLogin() async {
         guard switchPhase == .idle else { return }
+        let phaseTitle = "正在准备官方登录"
         statusMessage = nil
+        var notice: String?
 
         do {
-            if let current = activeAccount {
-                try AntigravityBridge.captureCurrentSnapshot(to: current.snapshotFolderName)
-            }
+            switchPhase = .busy(title: phaseTitle, stepText: "正在退出当前 AntiGravity...", currentStep: 1, totalSteps: 4)
             await AntigravityBridge.terminateAntigravityIfRunning()
+
+            if let current = activeAccount {
+                switchPhase = .busy(title: phaseTitle, stepText: "正在保存当前账号快照...", currentStep: 2, totalSteps: 4)
+                do {
+                    try AntigravityBridge.captureCurrentSnapshot(
+                        to: current.snapshotFolderName,
+                        expectedEmail: current.email
+                    )
+                } catch {
+                    // 本来就要重登，保存不了也继续，只是提醒用户原快照没有被覆盖
+                    notice = "原快照保持不变：\(error.localizedDescription)"
+                }
+            }
+
+            switchPhase = .busy(title: phaseTitle, stepText: "正在清理本地登录态...", currentStep: 3, totalSteps: 4)
             AntigravityBridge.clearLiveAuthForDirectLogin()
+
+            switchPhase = .busy(title: phaseTitle, stepText: "正在拉起干净的官方客户端...", currentStep: 4, totalSteps: 4)
             try await AntigravityBridge.launchAntigravity()
 
+            statusMessage = notice
             switchPhase = .waitingForOfficialLogin
             startWatchingForNewLogin()
         } catch {
             switchPhase = .idle
             statusMessage = "启动官方登录失败：\(error.localizedDescription)"
+            try? await AntigravityBridge.launchAntigravity()
         }
     }
 
     func cancelDirectLogin() async {
         loginWatchTask?.cancel()
         loginWatchTask = nil
-        switchPhase = .idle
 
-        // 恢复原激活账号
         if let current = activeAccount {
+            let phaseTitle = "正在恢复原账号"
+            switchPhase = .busy(title: phaseTitle, stepText: "正在退出官方客户端...", currentStep: 1, totalSteps: 3)
             await AntigravityBridge.terminateAntigravityIfRunning()
+
+            switchPhase = .busy(title: phaseTitle, stepText: "正在恢复 \(current.email)...", currentStep: 2, totalSteps: 3)
             try? AntigravityBridge.restoreSnapshot(from: current.snapshotFolderName)
+
+            switchPhase = .busy(title: phaseTitle, stepText: "正在启动 AntiGravity...", currentStep: 3, totalSteps: 3)
             try? await AntigravityBridge.launchAntigravity()
         }
+        switchPhase = .idle
     }
 
     func completeDirectLoginManually() async {
@@ -185,17 +222,48 @@ final class AccountStore {
         await finalizeNewLogin(email: email, probed: probed)
     }
 
+    /// 一键重启 AntiGravity 客户端，用于恢复语言服务未加载 Token 或卡死状态
+    func restartAntigravity() async {
+        guard switchPhase == .idle else { return }
+        let phaseTitle = "正在重启 AntiGravity"
+        statusMessage = nil
+
+        do {
+            switchPhase = .busy(title: phaseTitle, stepText: "正在退出 AntiGravity...", currentStep: 1, totalSteps: 3)
+            await AntigravityBridge.terminateAntigravityIfRunning()
+
+            switchPhase = .busy(title: phaseTitle, stepText: "正在重新启动 AntiGravity...", currentStep: 2, totalSteps: 3)
+            try await AntigravityBridge.launchAntigravity()
+
+            switchPhase = .busy(title: phaseTitle, stepText: "正在等待模型与额度服务就绪...", currentStep: 3, totalSteps: 3)
+            if let readyProbed = await waitForModelReadiness(expectedEmail: activeAccount?.email) {
+                if let activeID = activeAccountID {
+                    applyProbedStatus(readyProbed, toAccountID: activeID)
+                }
+            } else if let reason = AntigravityBridge.diagnoseModelReadinessFailure() {
+                statusMessage = reason
+            }
+            switchPhase = .idle
+        } catch {
+            switchPhase = .idle
+            statusMessage = "重启 AntiGravity 失败：\(error.localizedDescription)"
+        }
+    }
+
     private func startWatchingForNewLogin() {
         loginWatchTask?.cancel()
         loginWatchTask = Task {
-            let previousEmail = activeAccount?.email.lowercased()
+            // 清理现场并重启客户端后，先确认过未登录状态，再捕获任意有效登录（支持同邮箱重登）
+            var sawUnauthenticated = false
             while !Task.isCancelled && switchPhase == .waitingForOfficialLogin {
                 try? await Task.sleep(for: .seconds(2))
                 if let probed = await LocalQuotaProbe.probeActiveAccount() {
-                    if probed.email.lowercased() != previousEmail {
+                    if sawUnauthenticated {
                         await finalizeNewLogin(email: probed.email, probed: probed)
                         break
                     }
+                } else {
+                    sawUnauthenticated = true
                 }
             }
         }
@@ -205,17 +273,20 @@ final class AccountStore {
         loginWatchTask?.cancel()
         loginWatchTask = nil
 
+        let phaseTitle = "正在校准新账号 \(email)"
+        switchPhase = .busy(title: phaseTitle, stepText: "正在登记账号并重启客户端以加载模型...", currentStep: 1, totalSteps: 4)
+
+        let accountID: UUID
         let folderName: String
         if let existingIdx = accounts.firstIndex(where: { $0.email.caseInsensitiveCompare(email) == .orderedSame }) {
+            accountID = accounts[existingIdx].id
             folderName = accounts[existingIdx].snapshotFolderName
-            try? AntigravityBridge.captureCurrentSnapshot(to: folderName)
             accounts[existingIdx].tier = probed?.tier ?? accounts[existingIdx].tier
             accounts[existingIdx].quota = probed?.quota ?? accounts[existingIdx].quota
-            activeAccountID = accounts[existingIdx].id
-            selectedAccountID = accounts[existingIdx].id
+            activeAccountID = accountID
+            selectedAccountID = accountID
         } else {
             folderName = "snap_\(UUID().uuidString.prefix(8))"
-            try? AntigravityBridge.captureCurrentSnapshot(to: folderName)
             let newProfile = AccountProfile(
                 id: UUID(),
                 email: email,
@@ -225,13 +296,60 @@ final class AccountStore {
                 quota: probed?.quota,
                 createdAt: Date()
             )
+            accountID = newProfile.id
             accounts.append(newProfile)
-            activeAccountID = newProfile.id
-            selectedAccountID = newProfile.id
+            activeAccountID = accountID
+            selectedAccountID = accountID
         }
 
+        // 先优雅退出客户端再抓快照并重启，治本解决刚登录完 Language Server 报未登录、模型选不了的问题
+        switchPhase = .busy(title: phaseTitle, stepText: "正在退出客户端确保凭据完整落盘...", currentStep: 2, totalSteps: 4)
+        await AntigravityBridge.terminateAntigravityIfRunning()
+        do {
+            try AntigravityBridge.captureCurrentSnapshot(to: folderName)
+        } catch {
+            statusMessage = "新账号快照未保存：\(error.localizedDescription)"
+        }
         saveToDisk()
+
+        switchPhase = .busy(title: phaseTitle, stepText: "正在重启 AntiGravity 以初始化模型...", currentStep: 3, totalSteps: 4)
+        do {
+            try await AntigravityBridge.launchAntigravity()
+            switchPhase = .busy(title: phaseTitle, stepText: "正在等待模型列表与额度就绪...", currentStep: 4, totalSteps: 4)
+            if let readyProbed = await waitForModelReadiness(expectedEmail: email) {
+                applyProbedStatus(readyProbed, toAccountID: accountID)
+            } else if let reason = AntigravityBridge.diagnoseModelReadinessFailure() {
+                statusMessage = reason
+            }
+        } catch {
+            statusMessage = "账号已保存，但重启客户端失败：\(error.localizedDescription)"
+        }
+
         switchPhase = .idle
+    }
+
+    private func waitForModelReadiness(expectedEmail: String?) async -> ProbedUserStatus? {
+        for _ in 0..<10 {
+            try? await Task.sleep(for: .seconds(1.5))
+            if let probed = await LocalQuotaProbe.probeActiveAccount() {
+                if let expectedEmail,
+                   probed.email.caseInsensitiveCompare(expectedEmail) != .orderedSame {
+                    continue
+                }
+                if !probed.quota.modelPools.isEmpty {
+                    return probed
+                }
+            }
+        }
+        return await LocalQuotaProbe.probeActiveAccount()
+    }
+
+    private func applyProbedStatus(_ probed: ProbedUserStatus, toAccountID id: UUID) {
+        if let idx = accounts.firstIndex(where: { $0.id == id }) {
+            accounts[idx].tier = probed.tier
+            accounts[idx].quota = probed.quota
+            saveToDisk()
+        }
     }
 
     func updateAlias(for id: UUID, alias: String) {

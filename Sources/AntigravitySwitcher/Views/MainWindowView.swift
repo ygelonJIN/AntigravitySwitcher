@@ -85,15 +85,42 @@ struct MainWindowView: View {
 
             HStack(spacing: 8) {
                 Button {
-                    Task { await store.refreshActiveQuota() }
+                    Task { await store.restartAntigravity() }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 28, height: 28)
-                        .background(Color.primary.opacity(0.07), in: Circle())
+                    HStack(spacing: 5) {
+                        Image(systemName: "power")
+                            .font(.system(size: 10, weight: .medium))
+                        Text("重启客户端")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .help("刷新当前账号额度")
+                .help("重启 AntiGravity 客户端（会带上系统代理环境变量，模型列表异常时点它）")
+
+                Button {
+                    Task { await store.refreshActiveQuota() }
+                } label: {
+                    HStack(spacing: 5) {
+                        if store.isRefreshingQuota {
+                            ProgressView()
+                                .controlSize(.mini)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10, weight: .medium))
+                        }
+                        Text("刷新额度")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(store.isRefreshingQuota)
+                .help("立即重新探测当前账号额度")
 
                 Button {
                     Task { await store.beginDirectLogin() }
@@ -310,17 +337,33 @@ struct MainWindowView: View {
                 switch store.switchPhase {
                 case .idle:
                     EmptyView()
-                case .switching(let email, let stepText):
-                    ProgressView()
-                    Text("正在切换至 \(email)")
-                        .font(.system(size: 14, weight: .semibold))
+                case .busy(let title, let stepText, let currentStep, let totalSteps):
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(title)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text("步骤 \(currentStep)/\(totalSteps)")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    ProgressView(value: Double(currentStep), total: Double(max(1, totalSteps)))
+                        .progressViewStyle(.linear)
                     Text(stepText)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 case .waitingForOfficialLogin:
-                    Text("请在官方客户端中登录")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text("已拉起干净的 AntiGravity 客户端。完成 Google 登录后会自动捕获并保存。")
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("请在官方客户端中登录")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    Text("已拉起干净的 AntiGravity 客户端。完成 Google 登录后会自动保存并重启客户端以加载模型。")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

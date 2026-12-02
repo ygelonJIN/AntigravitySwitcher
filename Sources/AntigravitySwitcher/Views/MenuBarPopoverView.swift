@@ -128,6 +128,20 @@ struct MenuBarPopoverView: View {
             }
             .buttonStyle(.plain)
 
+            Button {
+                Task { await store.restartAntigravity() }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "power.circle")
+                        .font(.system(size: 11))
+                    Text("重启客户端")
+                        .font(.system(size: 11))
+                }
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("重启 AntiGravity 客户端以恢复卡死的模型服务")
+
             Spacer()
 
             Button("退出") {
@@ -153,18 +167,33 @@ struct MenuBarPopoverView: View {
                 switch store.switchPhase {
                 case .idle:
                     EmptyView()
-                case .switching(let email, let stepText):
-                    ProgressView()
-                        .controlSize(.regular)
-                    Text("正在切换至 \(email)")
-                        .font(.system(size: 13, weight: .semibold))
+                case .busy(let title, let stepText, let currentStep, let totalSteps):
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text("\(currentStep)/\(totalSteps)")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    ProgressView(value: Double(currentStep), total: Double(max(1, totalSteps)))
+                        .progressViewStyle(.linear)
                     Text(stepText)
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 case .waitingForOfficialLogin:
-                    Text("请在官方客户端中登录")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    Text("已拉起干净的 AntiGravity 客户端。完成 Google 登录后会自动捕获并保存为新账号。")
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("请在官方客户端中登录")
+                            .font(.system(size: 13.5, weight: .semibold))
+                    }
+                    Text("已拉起干净的 AntiGravity 客户端。完成 Google 登录后会自动保存并重启客户端以加载模型。")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

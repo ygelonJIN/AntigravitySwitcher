@@ -48,5 +48,15 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </plist>
 EOF
 
-codesign --force --deep --sign - "$APP_DIR"
-echo "Built $APP_DIR"
+SIGN_IDENTITY="AntigravitySwitcher Local Signer"
+if security find-identity -v -p codesigning | grep -q "$SIGN_IDENTITY"; then
+    codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_DIR"
+    echo "Built and signed $APP_DIR with '$SIGN_IDENTITY'"
+elif [ "${ALLOW_ADHOC_SIGN:-0}" = "1" ]; then
+    codesign --force --deep --sign - "$APP_DIR"
+    echo "WARNING: Built and ad-hoc signed $APP_DIR (ALLOW_ADHOC_SIGN=1)"
+else
+    echo "ERROR: Valid signing identity '$SIGN_IDENTITY' not found; refusing silent ad-hoc downgrade." >&2
+    echo "Fix certificate trust in Keychain Access, or rerun with ALLOW_ADHOC_SIGN=1 ./build_app.sh" >&2
+    exit 1
+fi

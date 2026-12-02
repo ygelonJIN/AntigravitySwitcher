@@ -38,6 +38,6 @@ struct AccountProfile: Codable, Identifiable, Hashable, Sendable {
 
 enum SwitchPhase: Equatable, Sendable {
     case idle
-    case switching(targetEmail: String, stepText: String)
+    case busy(title: String, stepText: String, currentStep: Int, totalSteps: Int)
     case waitingForOfficialLogin
 }
