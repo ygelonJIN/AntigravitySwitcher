@@ -16,8 +16,15 @@ struct QuotaSnapshot: Codable, Hashable, Sendable {
     var modelPools: [ModelPoolQuota]
     var syncedAt: Date
 
+    var visibleModelPools: [ModelPoolQuota] {
+        modelPools.filter { pool in
+            !pool.label.localizedCaseInsensitiveContains("claude")
+                && !pool.label.localizedCaseInsensitiveContains("gpt")
+        }
+    }
+
     var primaryRemainingPercent: Int {
-        modelPools.first?.remainingPercent ?? 100
+        visibleModelPools.first?.remainingPercent ?? 100
     }
 
     var isStale: Bool {

@@ -205,9 +205,9 @@ struct MainWindowView: View {
             }
 
             // 配额区块（无进度条，直接显著展示池子、窗口类型、剩余/已用、重置时间）
-            if let quota = account.quota, !quota.modelPools.isEmpty {
+            if let quota = account.quota, !quota.visibleModelPools.isEmpty {
                 VStack(spacing: 8) {
-                    ForEach(quota.modelPools) { pool in
+                    ForEach(quota.visibleModelPools) { pool in
                         poolSummaryRow(pool)
                     }
                 }

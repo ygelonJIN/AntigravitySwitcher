@@ -60,3 +60,11 @@ else
     echo "Fix certificate trust in Keychain Access, or rerun with ALLOW_ADHOC_SIGN=1 ./build_app.sh" >&2
     exit 1
 fi
+
+if [ "${INSTALL_TO_APPLICATIONS:-1}" = "1" ]; then
+    TARGET_APP="/Applications/$APP_DIR"
+    pkill -x "AntigravitySwitcher" 2>/dev/null || true
+    rm -rf "$TARGET_APP"
+    ditto "$APP_DIR" "$TARGET_APP"
+    echo "Installed $APP_DIR to $TARGET_APP"
+fi

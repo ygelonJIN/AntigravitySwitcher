@@ -187,9 +187,9 @@ struct ZenAccountCard: View {
                     }
                 }
 
-                if let quota = account.quota, !quota.modelPools.isEmpty {
+                if let quota = account.quota, !quota.visibleModelPools.isEmpty {
                     VStack(spacing: 8) {
-                        ForEach(quota.modelPools) { pool in
+                        ForEach(quota.visibleModelPools) { pool in
                             QuotaBarView(
                                 title: pool.label,
                                 remainingPercent: pool.remainingPercent,

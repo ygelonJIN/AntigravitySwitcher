@@ -38,8 +38,8 @@
   2. 清理当前认证文件集与 Keychain 凭证，拉起干净的官方 `Antigravity.app`。
   3. 用户在官方界面完成 Google 登录后，应用通过轮询 `GetUserStatus`（或用户点击确认）捕获新账号邮箱与快照。
   4. **登录完成后自动重启校准**：优雅退出刚登录的 `Antigravity.app`，重新抓取完整离线快照并再次拉起客户端，轮询等待模型列表（`clientModelConfigs`）就绪，避免未登录态启动的 Language Server 无法热加载 Token 导致模型选不了。
-- **代码签名与钥匙串共享**：
-  - `build_app.sh` 优先使用本地信任的代码签名证书 `AntigravitySwitcher Local Signer` 签名，确保 macOS 钥匙串“始终允许”持久有效。
+- **代码签名、安装与钥匙串共享**：
+  - `build_app.sh` 优先使用本地信任的代码签名证书 `AntigravitySwitcher Local Signer` 签名，确保 macOS 钥匙串“始终允许”持久有效，随后默认自动退出旧进程并用 `ditto` 覆盖同步到 `/Applications/AntigravitySwitcher.app`（如需跳过可设 `INSTALL_TO_APPLICATIONS=0`）。
   - `KeychainService` 在新建 `gemini / antigravity` 钥匙串项时通过 `SecAccessCreate` 同时信任 `/Applications/Antigravity.app` 与本切换器，避免双端互相弹窗。
 
 ## 4. 已确认配额规律与待验证边界

@@ -7,12 +7,13 @@
 - `AGENTS.md`：本工作区索引与读取规则
 - `Package.swift` & `Sources/`：macOS 原生 SwiftUI 应用源码
 - `Resources/`：应用图标资源（`AppIcon.icns`）
-- `build_app.sh`：Release 编译与 `.app` 打包脚本（输出到根目录 `AntigravitySwitcher.app`）
+- `build_app.sh`：Release 编译、签名并同步安装到 `/Applications/AntigravitySwitcher.app`（同时保留根目录副本）
 - `经验文档/`：按领域沉淀的机制说明、避坑记录与架构约定
 - `不推送/`：本地个人备份或敏感数据目录（已被 gitignore 忽略）
 
 ## 读取规则
 - 涉及 AntiGravity 本地存储路径、切号流程、额度探测或 Swift 构建问题时，先读 `经验文档/` 对应文档再动手。
+- 每次改动源码后，必须通过 `build_app.sh` 重新打包签名并同步覆盖 `/Applications/AntigravitySwitcher.app`（平时从「应用程序」启动，只更新仓库根目录不会生效）。
 - 任何情况下，密码、OAuth Token、客户隐私不进文档。
 
 ## 经验索引

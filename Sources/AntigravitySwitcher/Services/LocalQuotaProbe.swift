@@ -122,6 +122,9 @@ enum LocalQuotaProbe {
             guard let label = cfg.label, let qi = cfg.quotaInfo else {
                 continue
             }
+            if isHiddenPoolLabel(label) {
+                continue
+            }
             // proto3 JSON 会省略为 0 的数值字段；若存在 resetTime 但无 remainingFraction，表示已耗尽 (0%)
             let fraction: Double
             if let f = qi.remainingFraction {
@@ -142,7 +145,7 @@ enum LocalQuotaProbe {
             }
         }
 
-        // 固定展示顺序：Gemini / Orchestrator 池 在前，Claude / GPT 池 在后
+        // 固定展示顺序：Gemini / Orchestrator 池 在前
         let orderedKeys = groupedPools.keys.sorted { lhs, rhs in
             if lhs.contains("Gemini") != rhs.contains("Gemini") {
                 return lhs.contains("Gemini")
@@ -192,14 +195,15 @@ enum LocalQuotaProbe {
         return fallbackPlanName ?? "Free"
     }
 
+    private static func isHiddenPoolLabel(_ label: String) -> Bool {
+        label.localizedCaseInsensitiveContains("claude")
+            || label.localizedCaseInsensitiveContains("gpt")
+    }
+
     private static func poolGroupName(for label: String) -> String {
         if label.localizedCaseInsensitiveContains("gemini")
             || label.localizedCaseInsensitiveContains("orchestrator") {
             return "Gemini / Orchestrator 池"
-        }
-        if label.localizedCaseInsensitiveContains("claude")
-            || label.localizedCaseInsensitiveContains("gpt") {
-            return "Claude / GPT 池"
         }
         return label.components(separatedBy: " (").first ?? label
     }
