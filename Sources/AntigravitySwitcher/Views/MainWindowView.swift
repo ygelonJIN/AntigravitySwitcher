@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct MainWindowView: View {
@@ -5,6 +6,9 @@ struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var editingAliasAccount: AccountProfile?
     @State private var aliasDraft = ""
+    @State private var editingMemoAccount: AccountProfile?
+    @State private var memoDraft = ""
+    @State private var memoCopied = false
 
     var body: some View {
         ZStack {
@@ -68,6 +72,9 @@ struct MainWindowView: View {
             }
             .padding(20)
             .frame(width: 320)
+        }
+        .sheet(item: $editingMemoAccount) { account in
+            memoSheet(for: account)
         }
     }
 
@@ -181,7 +188,29 @@ struct MainWindowView: View {
                     .buttonStyle(.plain)
                 }
 
+                Button {
+                    memoDraft = account.memo ?? ""
+                    memoCopied = false
+                    editingMemoAccount = account
+                } label: {
+                    Image(systemName: account.hasMemo ? "note.text" : "note.text.badge.plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(account.hasMemo ? Color.indigo : Color.secondary)
+                        .frame(width: 26, height: 26)
+                        .background(
+                            (account.hasMemo ? Color.indigo.opacity(0.14) : Color.primary.opacity(0.06)),
+                            in: Circle()
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(account.hasMemo ? "查看或编辑备忘录（已有记录）" : "添加账号备忘录")
+
                 Menu {
+                    Button("备忘录") {
+                        memoDraft = account.memo ?? ""
+                        memoCopied = false
+                        editingMemoAccount = account
+                    }
                     Button("修改备注") {
                         aliasDraft = account.alias
                         editingAliasAccount = account
@@ -383,5 +412,91 @@ struct MainWindowView: View {
             .frame(maxWidth: 340)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+    }
+
+    private func memoSheet(for account: AccountProfile) -> some View {
+        let isEmpty = memoDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Image(systemName: "note.text")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.indigo)
+                    Text("账号备忘录")
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    Text(account.alias)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Text(account.email)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $memoDraft)
+                    .font(.system(size: 12.5, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+
+                if memoDraft.isEmpty {
+                    Text("自由粘贴任意信息（支持换行、--- 分隔等，均原样保存）")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 10)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(minHeight: 220, maxHeight: 320)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+            )
+
+            HStack(spacing: 8) {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(memoDraft, forType: .string)
+                    memoCopied = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: memoCopied ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 11))
+                        Text(memoCopied ? "已复制" : "复制全部")
+                    }
+                }
+                .disabled(isEmpty)
+
+                Button("清空") {
+                    memoDraft = ""
+                    memoCopied = false
+                }
+                .disabled(memoDraft.isEmpty)
+
+                Spacer()
+
+                Button("取消") {
+                    editingMemoAccount = nil
+                }
+
+                Button("保存") {
+                    store.updateMemo(for: account.id, memo: memoDraft)
+                    editingMemoAccount = nil
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut("s", modifiers: .command)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
     }
 }

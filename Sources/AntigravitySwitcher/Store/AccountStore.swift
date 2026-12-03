@@ -359,6 +359,16 @@ final class AccountStore {
         saveToDisk()
     }
 
+    func updateMemo(for id: UUID, memo: String) {
+        guard let idx = accounts.firstIndex(where: { $0.id == id }) else { return }
+        if memo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            accounts[idx].memo = nil
+        } else {
+            accounts[idx].memo = memo
+        }
+        saveToDisk()
+    }
+
     func removeAccount(_ id: UUID) {
         guard id != activeAccountID else { return }
         guard let idx = accounts.firstIndex(where: { $0.id == id }) else { return }

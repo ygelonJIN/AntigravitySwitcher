@@ -41,6 +41,11 @@ struct AccountProfile: Codable, Identifiable, Hashable, Sendable {
     var snapshotFolderName: String
     var quota: QuotaSnapshot?
     var createdAt: Date
+    var memo: String? = nil
+
+    var hasMemo: Bool {
+        !(memo?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
 }
 
 enum SwitchPhase: Equatable, Sendable {
